@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Monitoring Suhu IoT</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    margin: 0;
+    font-family: 'Segoe UI';
+    background: linear-gradient(135deg,#667eea,#764ba2);
+}
+
+.main { padding: 20px; }
+h2 { color:white; }
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(5,1fr);
+    gap: 15px;
+}
+
+.card {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.chart-box {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+}
+
+.donut-box {
+    position: relative;
+    height: 150px;
+}
+
+.donut-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    font-weight: bold;
+}
+
+button {
+    padding: 10px 20px;
+    margin: 10px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.start { background: green; color:white; }
+.stop { background: red; color:white; }
+
+table {
+    width:100%;
+    background:white;
+    margin-top:20px;
+}
+
+th,td {
+    padding:10px;
+    text-align:center;
+}
+
+th {
+    background:black;
+    color:white;
+}
+</style>
+</head>
+
+<body>
+
+<div class="main">
+<h2>🌡️ Monitoring Suhu IoT</h2>
+
+<button class="start" onclick="startMonitoring()">▶ Start</button>
+<button class="stop" onclick="stopMonitoring()">⏹ Stop</button>
+
+<div class="cards">
+    <div class="card">DHT11<br><b id="cardDHT">0°C</b></div>
+    <div class="card">DS18B20<br><b id="cardDS">0°C</b></div>
+    <div class="card">LM35<br><b id="cardLM">0°C</b></div>
+    <div class="card">RH<br><b id="cardRH">0%</b></div>
+    <div class="card">Status<br><b id="status">Normal</b></div>
+</div>
+
+<div class="grid">
+<div>
+    <div class="chart-box">
+        <canvas id="tempChart"></canvas>
+    </div>
+    <div class="chart-box" style="margin-top:20px;">
+        <canvas id="rhChart"></canvas>
+    </div>
+</div>
+
+<div>
+    <div class="donut-box"><canvas id="dhtDonut"></canvas><div id="textDHT" class="donut-text"></div></div>
+    <div class="donut-box"><canvas id="dsDonut"></canvas><div id="textDS" class="donut-text"></div></div>
+    <div class="donut-box"><canvas id="lmDonut"></canvas><div id="textLM" class="donut-text"></div></div>
+    <div class="donut-box"><canvas id="rhDonut"></canvas><div id="textRH" class="donut-text"></div></div>
+</div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Waktu</th>
+<th>DHT</th>
+<th>DS</th>
+<th>LM</th>
+<th>RH</th>
+</tr>
+</thead>
+<tbody id="tableData"></tbody>
+</table>
+
+</div>
+
+<script>
+
+const URL = "https://script.google.com/macros/s/AKfycbz3dNX-rDUill2YkHRMM5dOlvPrqfAePS7Eu0Via31fhpSF9dH8-5qlSg4468Cs7KXcSA/exec";
+
+let interval = null;
+let dht=[], ds=[], lm=[], rh=[];
+
+async function getData(){
+    let res = await fetch(URL);
+    return await res.json();
+}
+
+function createDonut(id,max){
+    return new Chart(document.getElementById(id), {
+        type:'doughnut',
+        data:{datasets:[{data:[0,max]}]},
+        options:{cutout:'70%'}
+    });
+}
+
+const dhtDonut=createDonut("dhtDonut",50);
+const dsDonut=createDonut("dsDonut",50);
+const lmDonut=createDonut("lmDonut",50);
+const rhDonut=createDonut("rhDonut",100);
+
+const tempChart=new Chart(document.getElementById("tempChart"),{
+    type:'line',
+    data:{labels:[],datasets:[
+        {label:'DHT',data:[]},
+        {label:'DS',data:[]},
+        {label:'LM',data:[]}
+    ]}
+});
+
+const rhChart=new Chart(document.getElementById("rhChart"),{
+    type:'line',
+    data:{labels:[],datasets:[
+        {label:'RH',data:[]}
+    ]}
+});
+
+function startMonitoring(){
+    if(interval) clearInterval(interval);
+    updateData();
+    interval = setInterval(updateData,5000);
+}
+
+function stopMonitoring(){
+    clearInterval(interval);
+    interval = null;
+}
+
+async function updateData(){
+
+    let data = await getData();
+
+    let newDHT = parseFloat(data.dht) || 0;
+    let newDS  = parseFloat(data.ds) || 0;
+    let newLM  = parseFloat(data.lm) || 0;
+    let newRH  = parseFloat(data.rh) || 0;
+
+    let time = new Date().toLocaleTimeString();
+
+    dht.unshift(newDHT);
+    ds.unshift(newDS);
+    lm.unshift(newLM);
+    rh.unshift(newRH);
+
+    if(dht.length>10){
+        dht.pop(); ds.pop(); lm.pop(); rh.pop();
+    }
+
+    tempChart.data.labels.push('');
+    tempChart.data.datasets[0].data=dht;
+    tempChart.data.datasets[1].data=ds;
+    tempChart.data.datasets[2].data=lm;
+    tempChart.update();
+
+    rhChart.data.labels.push('');
+    rhChart.data.datasets[0].data=rh;
+    rhChart.update();
+
+    dhtDonut.data.datasets[0].data=[newDHT,50-newDHT];
+    dsDonut.data.datasets[0].data=[newDS,50-newDS];
+    lmDonut.data.datasets[0].data=[newLM,50-newLM];
+    rhDonut.data.datasets[0].data=[newRH,100-newRH];
+
+    dhtDonut.update();
+    dsDonut.update();
+    lmDonut.update();
+    rhDonut.update();
+
+    document.getElementById("cardDHT").innerText=newDHT+"°C";
+    document.getElementById("cardDS").innerText=newDS+"°C";
+    document.getElementById("cardLM").innerText=newLM+"°C";
+    document.getElementById("cardRH").innerText=newRH+"%";
+
+    let status = "Normal";
+    if(newDHT > 35 || newLM > 35) status = "Panas 🔥";
+    if(newDHT < 20) status = "Dingin ❄️";
+
+    document.getElementById("status").innerText = status;
+
+    let row = `
+    <tr>
+        <td>${time}</td>
+        <td>${newDHT}</td>
+        <td>${newDS}</td>
+        <td>${newLM}</td>
+        <td>${newRH}</td>
+    </tr>`;
+    document.getElementById("tableData").innerHTML = row + document.getElementById("tableData").innerHTML;
+}
+
+</script>
+
+</body>
+</html>
